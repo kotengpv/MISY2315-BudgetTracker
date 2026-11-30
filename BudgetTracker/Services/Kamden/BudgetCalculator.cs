@@ -1,150 +1,150 @@
 using System;
-using System.Collection.Generic;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 
 namespace BudgetTracker
 {
-  // this is Income or Expense
-  public enum TransactionType
-  {
-      Income,
-      Expense
-  }
-
-  // One money transaction (for example a paycheck or grocery bill).
-  public class Transaction
-  {
-    public string Description {get; set; } = "";
-    public decimal Amount { get; set; }        // always a positive number
-    public TransactionType Type { get; set; }
-    public string Category { get; set; } = "";
-    public DateTime Date { get; set; }
-  }
-
-  // Holds all the numbers the dashboard needs to show.
-  public class BudgetSummary
-  {
-    public decimal TotalIncome { get; set; }
-    public decimal TotalExpenses { get; set; }
-    public decimal RemainingBalance { get; set; }
-    public decimal MonthlyLimit { get; set; }
-    public bool IsOverBudget { get; set; }
-    public decimal PercentOfBudgetUsed { get; set; }
-
-    // A message for each category that went over its limit
-    public List<string> CategoryWarnings { get; set; } = new List<string>();
-  }
-
-  public class BudgetCalculator
-  {
-    // Data this class works with
-    private List<Transaction> transactions;
-    private decimal monthlyLimit;
-    private Dictionary<string, decimal> categoryLimits;
-
-    // Constructor: runs when we create a new BudgetCalculator
-    public BudgetCalculator(List<Transaction> transactions, decimal monthlyLimit, Dictionary<string, decimal> categoryLimits)
+    internal class BudgetCalculator
     {
-      this.transactions = transactions;
-      this.monthlyLimit = monthlyLimit;
-      this.categoryLimits = categoryLimits;
+        public string Category { get; set; }
+        public double Limit { get; set; }
+        public double Spent { get; set; }
+        public double Left { get; set; }
+        public double PercentUsed { get; set; }
+        public string Status { get; set; }
     }
 
-    // 1. Add up all income for a month
-    public decimal GetTotalIncome(int month, int year)
+    class BudgetCalculator
     {
-      decimal total = 0;
+        private const double WarningPercent = 80;
 
-      foreach (transaction t in transactions)
-      {
-        if (t.Type == TransactionType.Income && t.Date.Month == month && t.Date.Year == year)
+        private List<Transaction> transactions;
+        private List<MonthlyBudget> budgets;
+
+        public BudgetCalculator(List<Transaction> transactions, List<MonthlyBudget> budgets)
         {
-          total = total + t.Amount;
+            this.transactions = transactions;
+            this.budgets = budgets;
         }
-      }
 
-      return total;
+
+        public double GetTotalIncome(int month, int year)
+        {
+            double total = 0;
+
+            foreach (Transaction t in transactions)
+            {
+
+                if (t.IsIncome && t.Date.Month == month && t.Date.Year == year)
+                {
+                    total = total + t.Amount;
+                }
+            }
+
+            return total;
     }
 
-    //2. How much money is left (income minus expenses)
-    public decimal GetRemaining(int month, int year)
+        
+    public double GetRemaining(int month, int year)
     {
-      decimal income = GetTotalIncome(month, year);
-      decimal expenses = GetTotalExpenses(month, year);
-      return income - expenses;
+        double income = GetTotalIncome(month, year);
+        double expenses = GetTotalExpenses(month, year);
+
+        return income - expenses;
     }
 
-    // 3. Is the user over their monthly budget?
-    public bool IsOverMonthlyLimit(int month, int year)
+
+    public double GetSpentInCategory(string category, int month, int year)
     {
-      decimal expenses = GetTotalExpenses(month, year);
+        double total = 0;
 
-      if (expenses > monthlyLimit)
-      {
-        return true;
-      }
-      else
-      {
-        return false;
-      }
-    }
-
-    // 3. Check each category against its own limit.
-    // Returns a list of warning messages. The lis is empty if nothing is over.
-    public List<string> GetCategoryWarnings(int month, int year)
-    {
-      List<string> warnings = new List<string>();
-
-      // Go through each category that has a limit
-      foreach (KeyValuePair<string, decimal> item in categoryLimits)
-      {
-        string category = item.Key;
-        decimal limit = item.Value;
-        decimal spent = 0;
-
-        // Add up what was spent in this category
         foreach (Transaction t in transactions)
         {
-          if (t.Type == TransactionType.Expense
-              && t.Category == category
-              && t.Date.Month == month
-              && t.Date.Year == year)
-          {
-            spent = spent + t.Amount;
-          }
+            if (t.IsExpense && t.Category == category && t.Date.Month == month && t.Date.Year == year)
+
+            {
+                total = total + t.Amount;
+            }
         }
 
-        if (spent > limit)
-        {
-          decimal amountOver = spent - limit;
-          warnings.Add(category + "is over its limit by " + amountOver.ToString("C") + ".");
-        }
-      }
-
-      return warnings;
+        return total;
     }
 
-    // 4. Put everything the dashboard needs into one object
-    public BudgetSummary GetDashboardSummary(int month, int year)
+
+    public List<CategoryStatus> CheckBudgetLimits(int month, int year)
     {
-      BudgetSummary summary = new BudgetSummary();
+        List<CategoryStatus> results = new List<CategoryStatus>();
 
-      summary.TotalIncome = GetTotalIncome(month, year);
-      summary.TotalExpenses = GetTotalExpenses(month, year);
-      summary.RemainingBalance = summary.TotalIncome - summary.TotalExpenses;
-      summary.MonthlyLimit = monthlyLimit;
-      summary.IsOverBudget = IsOverMonthlyLimit(month, year);
+        foreach (Monthlybudgets budget in budgets)
+        {
+            if (budget.Month != month || budget.Year != year)
+            {
+                continue;
+            }
 
-      // Percent of the budget used (avoid dividing by zero)
-      if (monthlyLimit > 0)
-      {
-        summary.PercentOfBudgetUsed = Math.Round(summary.TotalExpenses / monthlyLimit * 100, 1);
-      }
-      else
-      {
-        summary.PercentOfBudgetUsed = 0;
-      }
+            CategoryStatus status = new CategoryStatus();
+            status.Category = budget.Category;
+            status.Limit = budget.SpendingLimit;
+            status.Spent = GetSpentInCategory(budget.Category, month, year);
+            status.Left = budget.CalculateRemainingBudget(status.Spent);
 
-      return summary;
+
+            if (status.Limit > 0)
+            {
+                status.PercentUsed = Math.Round(status.Spent / status.Limit * 100, 1);
+            }
+            else
+            {
+                status.PercentUsed = 0;
+            }
+
+            if (status.Spent > status.Limit)
+            {
+               status.Status = "Over Budget";
+            }
+            else if (status.PercentUsed >= WarningPercent)
+            {
+                status.Status = "Near Limit";
+            }
+            else
+            {
+                status.Status = "On Track";
+            }
+
+            results.Add(status);
+        }
+
+        return results;
     }
-  }
+
+    public List<string> GetWarnings(int month, int year)
+    {
+        List<string> warnings = new List<string>();
+
+        double remaining = GetRemaining(month, year);
+        if (remaining < 0)
+        {
+            double overspent = remaining * -1;
+            warnings.Add("You spent " + overspent.ToString("C") + " more than you earned this month.");
+        }
+
+        List<CategoryStatus> statuses = CheckBudgetLimits(month, year);
+        foreach (CategroyStatus s in statuses)
+        {
+            if (s.Status == "Over Budget")
+            {
+                double overBy = s.Spent - s.Limit;
+                warnings.Add(s.Category + "is over budget by " + overBy.ToString("C") + ".");
+            }
+            else if (s.Status == "Near Limit")
+            {
+                warnings.Add(s.Category + " has used " + s.PercentUsed + "% of tis budget.");
+            }
+        }
+
+        return warnings;
+    }
+          
 }
