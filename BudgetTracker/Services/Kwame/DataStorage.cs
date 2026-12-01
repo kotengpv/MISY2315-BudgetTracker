@@ -75,8 +75,14 @@ namespace BudgetTracker
                 string category = (string)item.Element("Category");
                 DateTime date = (DateTime)item.Element("Date");
 
-                transactions.Add(new Transaction(
-                    description, amount, type, category, date));
+                transactions.Add(new Transaction
+                {
+                    Description = description,
+                    Amount = amount,
+                    Type = type,
+                    Category = category,
+                    Date = date
+                });
             }
 
             return transactions;
